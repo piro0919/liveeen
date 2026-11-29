@@ -23,10 +23,10 @@
   },
   "dependencies": {
     "@bprogress/next": "3.2.12",
-    "@sentry/nextjs": "11.17.0",
+    "@sentry/nextjs": "11.18.0",
     "@t3-oss/env-nextjs": "^0.13.11",
     "@vercel/analytics": "2.0.1",
-    "@vercel/functions": "^3.11.3",
+    "@vercel/functions": "^3.11.4",
     "better-auth": "1.7.28",
     "botid": "1.5.13",
     "hls.js": "^1.7.4",
