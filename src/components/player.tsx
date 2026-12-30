@@ -1,6 +1,6 @@
 'use client';
 
-import Hls from 'hls.js';
+import dynamic from 'next/dynamic';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { LatencyMode } from '@/lib/latency';
@@ -23,6 +23,16 @@ const HIDDEN_RETRY_MS = 120_000;
 const REFUSED = 401;
 /** Safari の再生が失敗したとき、この回数に1回だけ断られたのかを聞く（約30秒に1回） */
 const NATIVE_REFUSAL_CHECK_EVERY = 6;
+
+/**
+ * hls.js の入れ物。低遅延（WebRTC）の配信では置かず、大きい hls.js を読まない。
+ * つなぐときに初めて読むと、遅い回線で映るまでが約 0.2 秒延びた（2026-12-30 に測った）ので、置いて先に読み始める。
+ * 先読みの印は、dynamic の中にじかに書いた import() にだけ付く
+ */
+const HlsEngine = dynamic<object>(() =>
+  // 読めなくても画面は残す。つなぐ側（connectHls）が、待ってからもう一度読む
+  import('./hls-engine').catch(() => ({ default: () => null })),
+);
 
 /**
  * つなぎ直した映像を流す。音を出している人の自動再生をブラウザが断ったら、音を消して流す。
@@ -126,34 +136,46 @@ export function Player({ channelId, latencyMode, hlsUrl, webrtcUrl, lastLiveAt }
         });
     };
 
-    function connectHls(el: HTMLVideoElement) {
+    /** hls.js を使えないブラウザ（古い iPhone の Safari など）。HLS をそのまま再生できる */
+    function connectNativeHls(el: HTMLVideoElement, src: string) {
+      el.src = src;
+      playOrMute(el);
+      // video の失敗では答えの番号が分からないので、聞き直す。毎回だと配信していない間の要求が倍になるので、ときどき
+      const onError = () => {
+        const ask = nativeFailures % NATIVE_REFUSAL_CHECK_EVERY === 0;
+        nativeFailures += 1;
+        if (!ask) {
+          scheduleRetry();
+          return;
+        }
+        void fetch(src)
+          .then((response) => response.status === REFUSED)
+          .catch(() => false)
+          .then((refused) => (refused ? afterRefusal() : scheduleRetry()));
+      };
+      const onPlaying = () => markLive();
+      el.addEventListener('error', onError);
+      el.addEventListener('playing', onPlaying);
+      cleanup = () => {
+        el.removeEventListener('error', onError);
+        el.removeEventListener('playing', onPlaying);
+        el.removeAttribute('src');
+        el.load();
+      };
+    }
+
+    async function connectHls(el: HTMLVideoElement) {
       const src = `${hlsUrl}/${channelId}/index.m3u8`;
-      // Safari と iPhone は HLS をそのまま再生できる
+      const loaded = await import('./hls-engine').catch(() => null);
+      // 読んでいる間に画面を離れた
+      if (cancelled) return;
+      if (!loaded) {
+        scheduleRetry();
+        return;
+      }
+      const { Hls } = loaded;
       if (!Hls.isSupported()) {
-        el.src = src;
-        playOrMute(el);
-        // video の失敗では答えの番号が分からないので、聞き直す。毎回だと配信していない間の要求が倍になるので、ときどき
-        const onError = () => {
-          const ask = nativeFailures % NATIVE_REFUSAL_CHECK_EVERY === 0;
-          nativeFailures += 1;
-          if (!ask) {
-            scheduleRetry();
-            return;
-          }
-          void fetch(src)
-            .then((response) => response.status === REFUSED)
-            .catch(() => false)
-            .then((refused) => (refused ? afterRefusal() : scheduleRetry()));
-        };
-        const onPlaying = () => markLive();
-        el.addEventListener('error', onError);
-        el.addEventListener('playing', onPlaying);
-        cleanup = () => {
-          el.removeEventListener('error', onError);
-          el.removeEventListener('playing', onPlaying);
-          el.removeAttribute('src');
-          el.load();
-        };
+        connectNativeHls(el, src);
         return;
       }
       const hls = new Hls({ lowLatencyMode: true });
@@ -199,7 +221,7 @@ export function Player({ channelId, latencyMode, hlsUrl, webrtcUrl, lastLiveAt }
     function connect() {
       if (cancelled || !element) return;
       if (latencyMode === 'low') void connectWebrtc(element);
-      else connectHls(element);
+      else void connectHls(element);
     }
 
     connect();
@@ -213,6 +235,7 @@ export function Player({ channelId, latencyMode, hlsUrl, webrtcUrl, lastLiveAt }
 
   return (
     <div className={ui.watchFrame}>
+      {latencyMode === 'hls' && <HlsEngine />}
       {/* 配信していないあいだは映像を隠す。ブラウザの読み込み中の輪が、知らせの文字と重なるため */}
       <video
         ref={video}
