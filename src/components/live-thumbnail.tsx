@@ -28,6 +28,8 @@ export function LiveThumbnail({ name, src }: Props) {
     // eslint-disable-next-line @next/next/no-img-element
     <img
       ref={image}
+      // 画面の外の札の画像は、近づくまで読まない。src より先に書かないと、効く前に読み始めるブラウザがある
+      loading="lazy"
       src={src}
       alt=""
       className="absolute inset-0 size-full object-cover"

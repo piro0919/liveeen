@@ -50,6 +50,8 @@ export function Avatar({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           ref={image}
+          // 一覧やコメントの、画面の外の印は近づくまで読まない。src より先に書く（live-thumbnail.tsx と同じ）
+          loading="lazy"
           src={src}
           alt=""
           // Google の写真は、ほかのサイトから読んだと分かると断られることがある
