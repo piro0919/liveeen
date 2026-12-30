@@ -24,9 +24,15 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function SettingsPage() {
   const t = await getTranslations('settings');
   const userId = await currentUserId();
-  const handle = userId ? await handleOf(userId) : null;
-  const name = userId ? await displayNameOf(userId) : null;
-  const avatar = userId ? await avatarOf(userId) : null;
+  const [handle, name, avatar, listOnTop, email] = userId
+    ? await Promise.all([
+        handleOf(userId),
+        displayNameOf(userId),
+        avatarOf(userId),
+        listsFollowedOnTop(userId),
+        emailsLiveStarted(userId),
+      ])
+    : [null, null, null, false, false];
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 sm:px-6">
       <h1 className={ui.heading}>{t('heading')}</h1>
@@ -47,8 +53,8 @@ export default async function SettingsPage() {
           )}
           <div className={ui.card}>
             <FollowNoticeChoice
-              listOnTop={await listsFollowedOnTop(userId)}
-              email={await emailsLiveStarted(userId)}
+              listOnTop={listOnTop}
+              email={email}
               emailEnabled={emailEnabled()}
               pushPublicKey={env.NEXT_PUBLIC_VAPID_PUBLIC_KEY}
             />

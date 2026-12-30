@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { blockCommenter, commenterBlocked } from '@/lib/blocks';
 import { channelById, searchChannels } from '@/lib/channels';
-import { follow, followerCount, unfollow } from '@/lib/follows';
+import {
+  follow,
+  followedOnTop,
+  followerCount,
+  setListsFollowedOnTop,
+  unfollow,
+} from '@/lib/follows';
 import { streamKey } from '@/lib/delist';
 import { reportComment } from '@/lib/comment-reports';
 import { holdLiveNotice, notifyLiveStarted } from '@/lib/notify';
@@ -91,6 +97,27 @@ describe('followerCount', () => {
     expect(await followerCount(channel)).toBe(2);
     await unfollow(viewerA, channel);
     expect(await followerCount(channel)).toBe(1);
+  });
+});
+
+describe('followedOnTop', () => {
+  it('配信中のうちフォローしているものだけ。設定で切ると空、戻すとまた出る', async () => {
+    const viewer = await addUser();
+    const other = await addUser();
+    const followed = await addChannel(await addUser());
+    const stranger = await addChannel(await addUser());
+    const offline = await addChannel(await addUser());
+    await follow(viewer, followed);
+    await follow(viewer, offline);
+    await follow(other, stranger);
+    const onTop = () => followedOnTop(viewer, [followed, stranger]);
+    expect(await onTop()).toEqual(new Set([followed]));
+    await setListsFollowedOnTop(other, false);
+    expect(await onTop()).toEqual(new Set([followed]));
+    await setListsFollowedOnTop(viewer, false);
+    expect(await onTop()).toEqual(new Set());
+    await setListsFollowedOnTop(viewer, true);
+    expect(await onTop()).toEqual(new Set([followed]));
   });
 });
 

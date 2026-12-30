@@ -6,7 +6,7 @@ import marmot from '@/images/marmot.png';
 import { Avatar } from '@/components/avatar';
 import { LiveTag } from '@/components/live-tag';
 import { LiveThumbnail } from '@/components/live-thumbnail';
-import { followedAmong, listsFollowedOnTop } from '@/lib/follows';
+import { followedOnTop } from '@/lib/follows';
 import { channelPath } from '@/lib/handle';
 import { type LiveChannel, liveChannels } from '@/lib/live';
 import { splitFollowed } from '@/lib/live-paths';
@@ -104,20 +104,22 @@ function LiveGrid({
  */
 export default async function Home() {
   await connection();
-  const t = await getTranslations('home');
-  const channels = await liveChannels();
-  const viewers =
+  const [t, channels, userId] = await Promise.all([
+    getTranslations('home'),
+    liveChannels(),
+    currentUserId(),
+  ]);
+  const [viewers, followed] = await Promise.all([
     channels.length > 0
-      ? await viewerCounts(env.NEXT_PUBLIC_COMMENT_RELAY_URL)
-      : new Map<string, number>();
-  const userId = await currentUserId();
-  const followed =
-    userId && channels.length > 0 && (await listsFollowedOnTop(userId))
-      ? await followedAmong(
+      ? viewerCounts(env.NEXT_PUBLIC_COMMENT_RELAY_URL)
+      : new Map<string, number>(),
+    userId
+      ? followedOnTop(
           userId,
           channels.map((channel) => channel.channelId),
         )
-      : new Set<string>();
+      : new Set<string>(),
+  ]);
   const split = splitFollowed(channels, followed);
   return (
     <main className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">

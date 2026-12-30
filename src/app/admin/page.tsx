@@ -35,15 +35,16 @@ export default async function AdminPage() {
   const t = await getTranslations('admin');
   const tReason = await getTranslations('reportReasons');
   const tComments = await getTranslations('comments');
-  const live = await liveRegisteredChannels();
-  const reporters = await reportersOf(live);
-  const reasons = await reportReasonsOf(live);
+  const [live, banned, comments] = await Promise.all([
+    liveRegisteredChannels(),
+    bannedChannels(),
+    reportedComments(),
+  ]);
+  const [reporters, reasons] = await Promise.all([reportersOf(live), reportReasonsOf(live)]);
   const countOf = (channel: (typeof live)[number]) => reporters.get(streamKey(channel)) ?? 0;
   const reasonsOf = (channel: (typeof live)[number]) =>
     reasonSummary(reasons.get(streamKey(channel)) ?? new Map(), (reason) => tReason(reason));
   const byReports = [...live].sort((a, b) => countOf(b) - countOf(a));
-  const banned = await bannedChannels();
-  const comments = await reportedComments();
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
       <h1 className={ui.heading}>{t('heading')}</h1>

@@ -27,6 +27,20 @@ const channelOfSegment = cache(async (segment: string) => {
   return handle ? await channelByHandle(handle) : await channelById(segment);
 });
 
+/**
+ * ログインした人と、このチャンネルの間柄。自分のチャンネルはフォローも通報もできず、配信者の画面にはコメントの通報も出さないので、
+ * 自分のチャンネルかが分かってから、要るものだけを読む
+ */
+async function relationOf(userId: string, channelId: string) {
+  const own = (await channelOf(userId))?.id === channelId;
+  if (own) return { own, reported: false, reportedComments: null };
+  const [live, reportedComments] = await Promise.all([
+    liveStream(channelId),
+    reportedCommentIdsOf(userId, channelId),
+  ]);
+  return { own, reported: live ? await hasReported(userId, live) : false, reportedComments };
+}
+
 /** タブの題名。タイトルがあればタイトル、無ければ配信者の名前（共有したときに何の配信か分かるように） */
 export async function generateMetadata({ params }: PageProps<'/[channelId]'>): Promise<Metadata> {
   const channel = await channelOfSegment((await params).channelId);
@@ -43,23 +57,24 @@ export async function generateMetadata({ params }: PageProps<'/[channelId]'>): P
 export default async function ChannelPage({ params }: PageProps<'/[channelId]'>) {
   const { channelId: segment } = await params;
   const handle = handleOfSegment(segment);
-  const channel = await channelOfSegment(segment);
+  const [channel, userId] = await Promise.all([channelOfSegment(segment), currentUserId()]);
   if (!channel) notFound();
   // ハンドルは変えられるので、転送は恒久にしない
   if (channel.handle && handle !== channel.handle) redirect(channelPath(channel));
-  const userId = await currentUserId();
-  const viewer = !userId ? 'signed-out' : (await displayNameOf(userId)) ? 'ready' : 'no-name';
-  // 自分のチャンネルはフォローも通報もできないので、ボタンを出さない
-  const own = userId ? (await channelOf(userId))?.id === channel.id : false;
-  const following = userId ? await isFollowing(userId, channel.id) : null;
-  const live = userId && !own ? await liveStream(channel.id) : null;
-  const reported = userId ? (live ? await hasReported(userId, live) : false) : null;
-  // コメントの通報もログインした人だけ。配信者の画面には出さない
-  const reportedComments = userId && !own ? await reportedCommentIdsOf(userId, channel.id) : null;
-  // 上限に届くと配信サーバーが視聴を断るので、つなぎに行かずに理由を出す
-  const capReached = await viewingCapReached();
-  const followers = await followerCount(channel.id);
-  const t = await getTranslations('watch');
+  // 互いに待たなくてよいものは並べて読む。順に待つと、その数だけ DB との往復が画面を待たせる
+  const [displayName, relation, following, capReached, followers, t] = await Promise.all([
+    userId ? displayNameOf(userId) : null,
+    userId
+      ? relationOf(userId, channel.id)
+      : { own: false, reported: null, reportedComments: null },
+    userId ? isFollowing(userId, channel.id) : null,
+    // 上限に届くと配信サーバーが視聴を断るので、つなぎに行かずに理由を出す
+    viewingCapReached(),
+    followerCount(channel.id),
+    getTranslations('watch'),
+  ]);
+  const viewer = !userId ? 'signed-out' : displayName ? 'ready' : 'no-name';
+  const { own, reported, reportedComments } = relation;
   const name = channel.displayName ?? channel.id;
   // 手本は YouTube の視聴画面：左に映像と配信者、右にコメント。狭い画面では縦に並べる。
   // スマホでは映像を画面の端まで広げ、配信者の行とコメントだけに余白を付ける。コメントは画面の残りの高さを埋める（YouTube のアプリと同じ）

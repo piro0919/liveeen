@@ -45,11 +45,16 @@ export async function unfollow(userId: string, channelId: string): Promise<void>
   ]);
 }
 
-/** 渡したチャンネルのうち、フォローしているもの */
-export async function followedAmong(userId: string, channelIds: string[]): Promise<Set<string>> {
+/**
+ * 渡したチャンネルのうち、トップの上に分けて出す、フォローしているもの。設定（listsFollowedOnTop）で切っていれば空。
+ * 2回に分けて聞くと、そのぶんトップが待つので、1回で聞く
+ */
+export async function followedOnTop(userId: string, channelIds: string[]): Promise<Set<string>> {
   if (channelIds.length === 0) return new Set();
   const { rows } = await db().query<{ channelId: string }>(
-    'select channel_id as "channelId" from follow where user_id = $1 and channel_id = any($2)',
+    `select channel_id as "channelId" from follow
+     where user_id = $1 and channel_id = any($2)
+       and not exists (select 1 from notification_setting where user_id = $1 and not list_on_top)`,
     [userId, channelIds],
   );
   return new Set(rows.map((row) => row.channelId));

@@ -29,10 +29,18 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BroadcastPage() {
   const t = await getTranslations('broadcast');
   const userId = await currentUserId();
-  const channel = userId ? await channelOf(userId) : null;
-  const displayName = userId ? await displayNameOf(userId) : null;
-  const handle = userId ? await handleOf(userId) : null;
-  const commentSettings = channel ? await commentSettingsOf(channel.id) : null;
+  const [channel, displayName, handle] = userId
+    ? await Promise.all([channelOf(userId), displayNameOf(userId), handleOf(userId)])
+    : [null, null, null];
+  // 名前とハンドルがまだなら、先にそれを聞く画面になるので要らない
+  const [commentSettings, moderators, blocks] =
+    channel && displayName && handle
+      ? await Promise.all([
+          commentSettingsOf(channel.id),
+          moderatorsOf(channel.id),
+          blocksOf(channel.id),
+        ])
+      : [null, [], []];
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-6 sm:px-6">
       <h1 className={ui.heading}>{t('heading')}</h1>
@@ -63,8 +71,8 @@ export default async function BroadcastPage() {
               <div className={ui.card}>
                 <CommentRulesForm settings={commentSettings ?? NO_RULES} />
               </div>
-              <ModeratorList moderators={await moderatorsOf(channel.id)} />
-              <BlockList blocks={await blocksOf(channel.id)} />
+              <ModeratorList moderators={moderators} />
+              <BlockList blocks={blocks} />
             </>
           )}
         </BroadcastSetup>
