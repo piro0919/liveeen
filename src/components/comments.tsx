@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import {
+  memo,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -114,6 +115,69 @@ type Props = {
   /** 配信中の画面の映像に重ねて出す。地を塗らず、見出しを出さない */
   overlay?: boolean;
 };
+
+type CommentRowProps = {
+  comment: Comment;
+  /** この人にできる操作があるか。あれば名前と印を押せる */
+  pressable: boolean;
+  overlay: boolean;
+  t: ReturnType<typeof useTranslations<'comments'>>;
+  onPress: (comment: Comment) => void;
+};
+
+/**
+ * コメントの1行。書く欄に1文字入れるたび、コメントが1件届くたびに全部の行を描き直さないよう、受け取るものが変わった行だけ描く。
+ * 通報した・モデレーターにしたの印は、行ではなく操作の一覧に出す
+ */
+const CommentRow = memo(function CommentRow({
+  comment,
+  pressable,
+  overlay,
+  t,
+  onPress,
+}: CommentRowProps) {
+  const label = (
+    <>
+      {comment.name}
+      {comment.guest && t('guestMark')}
+    </>
+  );
+  const nameClass = overlay ? ui.overlayName : 'text-muted';
+  return (
+    <li className="flex gap-3 text-sm">
+      {pressable ? (
+        // 手本は Twitch：名前を押すと、その人への操作が下から開く。印も同じ。読み上げには名前のボタンだけを聞かせる
+        <button
+          type="button"
+          aria-hidden
+          tabIndex={-1}
+          className={`flex shrink-0 self-start ${ui.commentMarkPressArea}`}
+          onClick={() => onPress(comment)}
+        >
+          <Avatar name={comment.name} src={comment.avatar} size="xs" />
+        </button>
+      ) : (
+        <Avatar name={comment.name} src={comment.avatar} size="xs" />
+      )}
+      <p className="min-w-0 wrap-break-word">
+        {pressable ? (
+          <button
+            type="button"
+            className={`${nameClass} text-left wrap-anywhere hover:underline ${ui.commentNamePressArea}`}
+            aria-haspopup="dialog"
+            aria-label={t('actions', { name: comment.name })}
+            onClick={() => onPress(comment)}
+          >
+            {label}
+          </button>
+        ) : (
+          <span className={nameClass}>{label}</span>
+        )}{' '}
+        {comment.text}
+      </p>
+    </li>
+  );
+});
 
 /**
  * コメント。中継（relay/）につなぎ、届いたものを流す。
@@ -454,50 +518,16 @@ export function Comments({
           }}
           className={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-2 ${overlay ? 'stack-bottom' : ''}`}
         >
-          {comments.map((comment) => {
-            const label = (
-              <>
-                {comment.name}
-                {comment.guest && t('guestMark')}
-              </>
-            );
-            const nameClass = overlay ? ui.overlayName : 'text-muted';
-            const pressable = hasCommentActions(actionsOf(comment));
-            return (
-              <li key={comment.id} className="flex gap-3 text-sm">
-                {pressable ? (
-                  // 手本は Twitch：名前を押すと、その人への操作が下から開く。印も同じ。読み上げには名前のボタンだけを聞かせる
-                  <button
-                    type="button"
-                    aria-hidden
-                    tabIndex={-1}
-                    className={`flex shrink-0 self-start ${ui.commentMarkPressArea}`}
-                    onClick={() => setActing(comment)}
-                  >
-                    <Avatar name={comment.name} src={comment.avatar} size="xs" />
-                  </button>
-                ) : (
-                  <Avatar name={comment.name} src={comment.avatar} size="xs" />
-                )}
-                <p className="min-w-0 wrap-break-word">
-                  {pressable ? (
-                    <button
-                      type="button"
-                      className={`${nameClass} text-left wrap-anywhere hover:underline ${ui.commentNamePressArea}`}
-                      aria-haspopup="dialog"
-                      aria-label={t('actions', { name: comment.name })}
-                      onClick={() => setActing(comment)}
-                    >
-                      {label}
-                    </button>
-                  ) : (
-                    <span className={nameClass}>{label}</span>
-                  )}{' '}
-                  {comment.text}
-                </p>
-              </li>
-            );
-          })}
+          {comments.map((comment) => (
+            <CommentRow
+              key={comment.id}
+              comment={comment}
+              pressable={hasCommentActions(actionsOf(comment))}
+              overlay={overlay}
+              t={t}
+              onPress={setActing}
+            />
+          ))}
         </ol>
         {/* 手本は Twitch の「さらにメッセージが続きます」：上へ戻すと出て、押すと最新へ戻り、消える */}
         {scrolledUp && (
