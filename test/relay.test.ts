@@ -5,15 +5,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { startRelay } from '../relay/relay';
 import { commandRelay, removeFromRelay } from '@/lib/comment-removal';
-import { BLOCKED, guestId, type RelayMessage, ROLE_CHANGED, TOKEN_EXPIRED } from '@/lib/comment';
-import { type CommentSettings, NO_RULES } from '@/lib/comment-settings';
 import {
+  BLOCKED,
   COMMENT_TOKEN_TTL_MS,
-  signAuthor,
-  signCommentToken,
-  signRemoval,
-  verifyCommentProof,
-} from '@/lib/comment-token';
+  guestId,
+  type RelayMessage,
+  ROLE_CHANGED,
+  TOKEN_EXPIRED,
+} from '@/lib/comment';
+import { type CommentSettings, NO_RULES } from '@/lib/comment-settings';
+import { signAuthor, signCommentToken, signRemoval, verifyCommentProof } from '@/lib/comment-token';
 
 const SECRET = 'relay-secret';
 const CHANNEL = 'abc123';

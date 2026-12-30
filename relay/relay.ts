@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import {
   BLOCKED,
   type Comment,
+  COMMENT_TOKEN_TTL_MS,
   isGuestId,
   normalizeComment,
   type RelayMessage,
@@ -19,7 +20,6 @@ import {
 } from '../src/lib/comment-settings';
 import {
   type Author,
-  COMMENT_TOKEN_TTL_MS,
   type RelayCommand,
   signAuthor,
   signCommentProof,

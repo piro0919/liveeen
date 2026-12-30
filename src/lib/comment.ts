@@ -3,6 +3,14 @@ import { hasVisibleText, withoutInvisible } from './invisible';
 /** コメントの長さの上限。見た目の文字数で数える */
 export const COMMENT_MAX = 200;
 
+/**
+ * コメントを書くための札（src/lib/comment-token.ts）の有効な長さ。札はコメントの中継につなぐときに一度だけ確かめられ、
+ * つながっているあいだは切れない。見る画面も使うので、node:crypto を読む comment-token.ts には置かない
+ */
+const TOKEN_TTL_MINUTES = 10;
+const MS_PER_MINUTE = 60_000;
+export const COMMENT_TOKEN_TTL_MS = TOKEN_TTL_MINUTES * MS_PER_MINUTE;
+
 const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 
 /** 改行やタブは空白にする。コメントは1行で流す */

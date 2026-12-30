@@ -6,16 +6,10 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
-import type { Comment } from './comment';
+import { type Comment, COMMENT_TOKEN_TTL_MS } from './comment';
 import type { CommentSettings } from './comment-settings';
 
-/**
- * コメントを書くための札の有効な長さ。札はコメントの中継につなぐときに一度だけ確かめられ、
- * つながっているあいだは切れない
- */
-const TOKEN_TTL_MINUTES = 10;
 const MS_PER_MINUTE = 60_000;
-export const COMMENT_TOKEN_TTL_MS = TOKEN_TTL_MINUTES * MS_PER_MINUTE;
 
 /**
  * 札に入れるもの。名前は札を作った時点のもの。

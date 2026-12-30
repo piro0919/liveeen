@@ -20,6 +20,7 @@ import {
   BLOCKED,
   type Comment,
   COMMENT_MAX,
+  COMMENT_TOKEN_TTL_MS,
   type RelayMessage,
   type RelayRefusal,
   ROLE_CHANGED,
@@ -29,7 +30,6 @@ import { commentActions, hasCommentActions } from '@/lib/comment-actions';
 import { CommentOutbox } from '@/lib/comment-outbox';
 import { mergeHistory } from '@/lib/comment-history';
 import { isNearBottom } from '@/lib/comment-scroll';
-import { COMMENT_TOKEN_TTL_MS } from '@/lib/comment-token';
 import { DISPLAY_NAME_MAX, normalizeDisplayName } from '@/lib/display-name';
 import { hasVisibleText } from '@/lib/invisible';
 import { relayRetryMs } from '@/lib/relay-retry';

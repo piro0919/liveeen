@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -7,6 +8,7 @@ import { describe, expect, it } from 'vitest';
  * - Server Action が押した人を自分で確かめないと、運営の操作（配信を止める）を誰でも呼べる
  * - "use server" のファイルが同期の関数を export すると、読み込むページが 500 で落ちる
  * - 鍵（環境変数）を読むファイルがブラウザの束に入ると、値が undefined になる
+ * - 画面の部品が node: の部品を読むファイルに触れると、その代わりの部品（node:crypto なら圧縮後 約 113KB）が見る人に配られる
  */
 
 const ROOT = join(import.meta.dirname, '..', 'src');
@@ -96,5 +98,52 @@ describe('鍵を読むファイル', () => {
       .filter(({ source }) => !shown(source).includes("'server-only'"))
       .map(({ path }) => path);
     expect(loose).toEqual([]);
+  });
+});
+
+describe('画面の部品が読むもの', () => {
+  const sources = new Map(files.map((file) => [file.path, file.source]));
+  const isUseClient = (source: string) => /^\s*['"]use client['"]/.test(shown(source));
+
+  /** そのファイルが実行時に読むもの。型だけの読み込みは束に入らないので外す */
+  const importsOf = (source: string): string[] => {
+    const js = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
+      fileName: 'a.tsx',
+    }).outputText;
+    return ts.preProcessFile(js).importedFiles.map((file) => file.fileName);
+  };
+
+  /** src の中のファイル。外の部品なら null */
+  const resolve = (from: string, specifier: string): string | null => {
+    if (!/^(@\/|\.)/.test(specifier)) return null;
+    const base = specifier.startsWith('@/')
+      ? specifier.slice('@/'.length)
+      : normalize(join(dirname(from), specifier));
+    return [base, `${base}.ts`, `${base}.tsx`].find((path) => sources.has(path)) ?? null;
+  };
+
+  /** path からたどって node: の部品に着く道筋。"use server" のファイルは呼び出しに置き換わるので、その先は見ない */
+  const nodeTrails = (path: string, trail: string[] = [], seen = new Set<string>()): string[] => {
+    const source = sources.get(path);
+    if (source === undefined || seen.has(path) || isUseServer(source)) return [];
+    seen.add(path);
+    const here = [...trail, path];
+    return importsOf(source).flatMap((specifier) => {
+      if (specifier.startsWith('node:')) return [[...here, specifier].join(' → ')];
+      const next = resolve(path, specifier);
+      return next ? nodeTrails(next, here, seen) : [];
+    });
+  };
+
+  it('node: の部品にたどり着かない', () => {
+    const clients = files.filter((file) => isUseClient(file.source));
+    expect(clients.length).toBeGreaterThan(30);
+    expect(clients.flatMap(({ path }) => nodeTrails(path))).toEqual([]);
+  });
+
+  it('たどれば node: の部品に着くファイルを見せたら拾える（物差しを先に疑う）', () => {
+    expect(nodeTrails('lib/comment-token.ts')).toEqual(['lib/comment-token.ts → node:crypto']);
+    expect(nodeTrails('lib/comment-removal.ts').length).toBeGreaterThan(0);
   });
 });

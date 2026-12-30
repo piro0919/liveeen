@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COMMENT_MAX, normalizeComment } from '@/lib/comment';
+import { COMMENT_MAX, COMMENT_TOKEN_TTL_MS, normalizeComment } from '@/lib/comment';
 import {
-  COMMENT_TOKEN_TTL_MS,
   signAuthor,
   signCommentToken,
   verifyAuthor,
